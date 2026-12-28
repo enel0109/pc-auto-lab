@@ -14,28 +14,49 @@ PythonでPC操作を自動化する練習用リポジトリです。
 | `start_from_pickle.bat` | ピクルにチャットで頼んだ操作（GitHub Issue）を待って自動実行（Step 5） |
 | `start_direct.bat` | 自分のPCで直接やりたいことを打って自動実行（Step 6） |
 
-`run_step1.bat`〜`run_step6.bat` は練習・履歴用として残してあります。
+重複していた `run_step1.bat`〜`run_step6.bat` は削除しました（git の履歴には残っています）。Step 1〜3 の練習用スクリプトは `archive/` フォルダに保管してあります。
+
+### ファイル構成
+
+```text
+pc-auto-lab/
+├ start_from_pickle.bat   … 普段使う（Step 5）
+├ start_direct.bat        … 普段使う（Step 6）
+├ step4_agent.py          … Step 4（AIクリックの単体練習）
+├ step5_bridge.py         … Step 5（共通ヘルパーもここ）
+├ step6_multi.py          … Step 6（連続操作）
+├ requirements.txt
+├ .env.example
+├ .gitignore
+├ README.md
+└ archive/
+  ├ step1_hand.py         … 練習用（Step 1）
+  ├ step2_eye.py          … 練習用（Step 2）
+  └ step3_brain.py        … 練習用（Step 3）
+```
 
 | Step | テーマ | 内容 |
 | --- | --- | --- |
-| Step 1 | 手 | マウス／キーボード操作（`step1_hand.py`） |
-| Step 2 | 目 | スクリーンショット取得（`step2_eye.py`） |
-| Step 3 | 頭脳 | Gemini APIでスクショを認識・判断（`step3_brain.py`） |
+| Step 1 | 手 | マウス／キーボード操作（`archive/step1_hand.py`） |
+| Step 2 | 目 | スクリーンショット取得（`archive/step2_eye.py`） |
+| Step 3 | 頭脳 | Gemini APIでスクショを認識・判断（`archive/step3_brain.py`） |
 | Step 4 | 合体 | 目＋頭脳＋手（`step4_agent.py`：確認付きAIクリック） |
 | Step 5 | 橋渡し | GitHub Issue の指示をPC操作へ（`step5_bridge.py`：開始時に1回確認、Step 6の連続操作を呼び出す） |
 | Step 6 | 連続操作 | スクショ→AIが次の1手→実行のループ（`step6_multi.py`：最大10手、開始時に1回確認→以降は自動連続実行） |
 
 ## かんたん実行（ダブルクリック）
 
-初回だけ `git pull` で `.bat` ファイルを取ってくれば、あとは `run_step1.bat` ／ `run_step2.bat` ／ `run_step3.bat` ／ `run_step4.bat` ／ `run_step5.bat` ／ `run_step6.bat` をダブルクリックするだけで動きます。
+初回だけ `git clone`（または `git pull`）でファイルを取ってくれば、あとは `start_from_pickle.bat` か `start_direct.bat` をダブルクリックするだけで動きます。
 
 ダブルクリックすると、次の処理が自動でまとめて行われます。
 
 1. `git pull` で最新版に更新
 2. `.venv`（仮想環境）が無ければ作成し、`requirements.txt` のパッケージを更新
-3. `step1_hand.py` ／ `step2_eye.py` ／ `step3_brain.py` ／ `step4_agent.py` ／ `step5_bridge.py` ／ `step6_multi.py` を実行
+3. `start_from_pickle.bat` なら `step5_bridge.py`、`start_direct.bat` なら `step6_multi.py` を実行
 
 実行が終わると画面が止まったままになるので、結果を確認してから何かキーを押すと閉じられます。
+
+`step4_agent.py` と `archive/` の Step 1〜3 には専用の `.bat` はありません。下の「動かし方」のように `.venv\Scripts\python.exe` で直接実行してください。
 
 ## 動かし方（Windows PowerShell）
 
@@ -51,12 +72,12 @@ python -m venv .venv
 実行：
 
 ```powershell
-.venv\Scripts\python.exe step1_hand.py
-.venv\Scripts\python.exe step2_eye.py
-.venv\Scripts\python.exe step3_brain.py
-.venv\Scripts\python.exe step4_agent.py
 .venv\Scripts\python.exe step5_bridge.py
 .venv\Scripts\python.exe step6_multi.py
+.venv\Scripts\python.exe step4_agent.py
+.venv\Scripts\python.exe archive\step1_hand.py
+.venv\Scripts\python.exe archive\step2_eye.py
+.venv\Scripts\python.exe archive\step3_brain.py
 ```
 
 `activate` で有効化する場合は次の通りですが、PowerShell の実行ポリシーで
@@ -66,7 +87,7 @@ python -m venv .venv
 ```powershell
 .venv\Scripts\activate
 pip install -r requirements.txt
-python step1_hand.py
+python step6_multi.py
 ```
 
 ## 更新したときの流れ
@@ -74,12 +95,14 @@ python step1_hand.py
 ```powershell
 git pull
 .venv\Scripts\python.exe -m pip install -r requirements.txt
-.venv\Scripts\python.exe step2_eye.py
+.venv\Scripts\python.exe step6_multi.py
 ```
 
 ## Step 1 でやること
 
-`step1_hand.py` を実行すると、3秒待ってから Win キーで「notepad」と入力してメモ帳を開き、続けて次の文字を自動で打ち込みます。
+Step 1〜3 は練習用として `archive/` に保管してあります（実行: `.venv\Scripts\python.exe archive\step1_hand.py`）。
+
+`archive/step1_hand.py` を実行すると、3秒待ってから Win キーで「notepad」と入力してメモ帳を開き、続けて次の文字を自動で打ち込みます。
 
 ```text
 Hello! Auto PC test.
@@ -88,12 +111,12 @@ Step 1 OK!
 
 ## Step 2 でやること
 
-`step2_eye.py` を実行すると、3秒待ってから画面全体のスクリーンショットを撮り、
+`archive/step2_eye.py` を実行すると、3秒待ってから画面全体のスクリーンショットを撮り、
 `screenshots\shot_YYYYMMDD_HHMMSS.png` として保存します。保存先フォルダは無ければ自動で作られます。
 
 ## Step 3 でやること
 
-`step3_brain.py` は、画面のスクリーンショットを撮って Gemini API に送り、
+`archive/step3_brain.py` は、画面のスクリーンショットを撮って Gemini API に送り、
 画面の説明と「次に押すとよさそうな要素の座標 (x, y)」を日本語で表示します。
 スクリーンショットは `screenshots\latest.png` に保存します（毎回上書きするので、常に1枚だけ残ります）。
 **第1版ではAIは自分でクリックしません**（座標を表示するだけ）。動作を確認できたら次のステップで自動クリックを有効にします。
@@ -103,7 +126,7 @@ Step 1 OK!
 1. Google AI Studio（https://aistudio.google.com/apikey ）で無料のAPIキーを取得
 2. このフォルダの `.env.example` をコピーして `.env` にリネーム
 3. `.env` を開き、`GEMINI_API_KEY=` の右側に取得したキーを貼る
-4. `run_step3.bat` をダブルクリック
+4. `.venv\Scripts\python.exe archive\step3_brain.py` を実行（Step 4〜6 も同じ `.env` を使います）
 
 モデルを変えたい場合は `.env` の `GEMINI_MODEL` を書き換えてください（デフォルトは `gemini-3.5-flash-lite`）。旧モデル名 `gemini-2.5-flash` が `.env` に残っていても自動で `gemini-3.5-flash-lite` に切り替わります。
 
@@ -120,7 +143,7 @@ Step 1 OK!
 5. 「この場所をクリックしますか？ (y/n)」と確認して、`y` のときだけクリック。`n` なら「キャンセルしました」と表示して何もしません。`y` でも `n` でもない誤入力（空や `yt6y` など）はスキップせず、聞き直します（Windows では確認の前に溜まっていたキー入力も捨てます）
 
 対象が見つからなかったときや、回答を JSON として読めなかったときは、生の回答を表示して何も動かさずに終了します。座標は画面の範囲に収まるよう調整してから使います。
-事前の準備（APIキーの設定）は Step 3 と同じです。`run_step4.bat` をダブルクリックするか、`.venv\Scripts\python.exe step4_agent.py` で実行してください。
+事前の準備（APIキーの設定）は Step 3 と同じです。`.venv\Scripts\python.exe step4_agent.py` で実行してください（専用の `.bat` はありません）。
 
 ## Step 5 でやること（ピクル ⇄ GitHub Issue ⇄ PC）
 
@@ -151,7 +174,7 @@ GitHub で新しい Issue を作り、タイトルと本文に「PCにやらせ�
 - 実行中に止めたいときは `Ctrl+C`、またはマウスを画面の左上すみへ（`pyautogui.FAILSAFE`）。
 - 画面のスクショは Gemini API に送信されます（Step 3・4 と同じ）。機密情報が映っている画面では実行しないでください。
 
-事前の準備（APIキーの設定）は Step 3 と同じです。`run_step5.bat` をダブルクリックするか、`.venv\Scripts\python.exe step5_bridge.py` で実行してください。
+事前の準備（APIキーの設定）は Step 3 と同じです。`start_from_pickle.bat` をダブルクリックするか、`.venv\Scripts\python.exe step5_bridge.py` で実行してください。
 
 ## Step 6 でやること（連続操作）
 
@@ -185,9 +208,9 @@ AI が返すアクション（JSON形式）:
 - 座標 (x, y) は画像ピクセル座標として受け取り、画面サイズに合わせてスケーリングし、画面の外に出ないよう調整（clamp）します。
 - 確認は最初の1回だけで、`y` / `n` 以外の誤入力は聞き直します（Step 4 と同じ `ask_yes_no`。Windows では確認前に溜まっていたキー入力を捨てます）。
 - JSON として読めない回答や、知らないアクション・読み取れない値が返ってきたときは、何も動かさずに終了します。
-- 日本語の入力に使う `pyperclip` は `requirements.txt` に入っているので、`run_step6.bat` なら自動でインストールされます。
+- 日本語の入力に使う `pyperclip` は `requirements.txt` に入っているので、`start_direct.bat` なら自動でインストールされます。
 
-事前の準備（APIキーの設定）は Step 3 と同じです。`run_step6.bat` をダブルクリックするか、`.venv\Scripts\python.exe step6_multi.py` で実行してください。
+事前の準備（APIキーの設定）は Step 3 と同じです。`start_direct.bat` をダブルクリックするか、`.venv\Scripts\python.exe step6_multi.py` で実行してください。
 
 ## 安全メモ
 
