@@ -6,17 +6,17 @@ PythonでPC操作を自動化する練習用リポジトリです。
 | --- | --- | --- |
 | Step 1 | 手 | マウス／キーボード操作（`step1_hand.py`） |
 | Step 2 | 目 | スクリーンショット取得（`step2_eye.py`） |
-| Step 3 | 頭脳 | AI連携（予定） |
+| Step 3 | 頭脳 | Gemini APIでスクショを認識・判断（`step3_brain.py`） |
 
 ## かんたん実行（ダブルクリック）
 
-初回だけ `git pull` で `.bat` ファイルを取ってくれば、あとは `run_step1.bat` ／ `run_step2.bat` をダブルクリックするだけで動きます。
+初回だけ `git pull` で `.bat` ファイルを取ってくれば、あとは `run_step1.bat` ／ `run_step2.bat` ／ `run_step3.bat` をダブルクリックするだけで動きます。
 
 ダブルクリックすると、次の処理が自動でまとめて行われます。
 
 1. `git pull` で最新版に更新
 2. `.venv`（仮想環境）が無ければ作成し、`requirements.txt` のパッケージを更新
-3. `step1_hand.py` ／ `step2_eye.py` を実行
+3. `step1_hand.py` ／ `step2_eye.py` ／ `step3_brain.py` を実行
 
 実行が終わると画面が止まったままになるので、結果を確認してから何かキーを押すと閉じられます。
 
@@ -36,6 +36,7 @@ python -m venv .venv
 ```powershell
 .venv\Scripts\python.exe step1_hand.py
 .venv\Scripts\python.exe step2_eye.py
+.venv\Scripts\python.exe step3_brain.py
 ```
 
 `activate` で有効化する場合は次の通りですが、PowerShell の実行ポリシーで
@@ -70,6 +71,23 @@ Step 1 OK!
 `step2_eye.py` を実行すると、3秒待ってから画面全体のスクリーンショットを撮り、
 `screenshots\shot_YYYYMMDD_HHMMSS.png` として保存します。保存先フォルダは無ければ自動で作られます。
 
+## Step 3 でやること
+
+`step3_brain.py` は、画面のスクリーンショットを撮って Gemini API に送り、
+画面の説明と「次に押すとよさそうな要素の座標 (x, y)」を日本語で表示します。
+**第1版ではAIは自分でクリックしません**（座標を表示するだけ）。動作を確認できたら次のステップで自動クリックを有効にします。
+
+### 準備（初回だけ）
+
+1. Google AI Studio（https://aistudio.google.com/apikey ）で無料のAPIキーを取得
+2. このフォルダの `.env.example` をコピーして `.env` にリネーム
+3. `.env` を開き、`GEMINI_API_KEY=` の右側に取得したキーを貼る
+4. `run_step3.bat` をダブルクリック
+
+モデルを変えたい場合は `.env` の `GEMINI_MODEL` を書き換えてください（デフォルトは `gemini-2.5-flash`）。
+
+`.env` は `.gitignore` で除外されているため、**APIキーが入った `.env` がGitHubに上がることはありません**。`.env` は自分PCの中だけに置き、他人に渡したりアップロードしたりしないでください。
+
 ## 安全メモ
 
 実行中に止めたいときは、**マウスを画面の左上すみへ持っていく**と強制停止します（`pyautogui.FAILSAFE = True`）。
@@ -79,3 +97,6 @@ Step 1 OK!
 
 APIキーなどを入れる `.env` や、スクリーンショット画像（`*.png` / `*.jpg` / `*.jpeg`）、
 保存先フォルダ（`screenshots/`）は `.gitignore` で除外しています。
+リポジトリに入っているのは `.env.example`（キーの枠だけの見本）です。
+
+なお Step 3 では撮影した画面を Google の Gemini API に送信します。機密情報が映っている画面では実行しないでください。
