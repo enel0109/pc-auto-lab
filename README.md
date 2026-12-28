@@ -84,7 +84,7 @@ Step 1 OK!
 3. `.env` を開き、`GEMINI_API_KEY=` の右側に取得したキーを貼る
 4. `run_step3.bat` をダブルクリック
 
-モデルを変えたい場合は `.env` の `GEMINI_MODEL` を書き換えてください（デフォルトは `gemini-2.5-flash`）。
+モデルを変えたい場合は `.env` の `GEMINI_MODEL` を書き換えてください（デフォルトは `gemini-3.5-flash-lite`）。旧モデル名 `gemini-2.5-flash` が `.env` に残っていても自動で `gemini-3.5-flash-lite` に切り替わります。
 
 `.env` は `.gitignore` で除外されているため、**APIキーが入った `.env` がGitHubに上がることはありません**。`.env` は自分PCの中だけに置き、他人に渡したりアップロードしたりしないでください。
 

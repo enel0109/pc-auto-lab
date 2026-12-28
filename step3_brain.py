@@ -12,7 +12,9 @@ import pyautogui
 pyautogui.FAILSAFE = True
 
 SAMPLE_KEY = "ここにGoogle_AI_StudioのAPIキーを貼る"
-DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
+# 旧モデル名が .env に残っていても自動で新しいモデルに切り替える
+OLD_MODEL_ALIASES = {"gemini-2.5-flash": DEFAULT_MODEL}
 DEFAULT_PROMPT = (
     "今この画面に表示されているものを簡潔に説明して、"
     "次に操作するなら面白そうな要素と座標(x, y)を1つ提案してください"
@@ -31,7 +33,12 @@ if not api_key or api_key == SAMPLE_KEY:
     print("  ※ .env は .gitignore で除外されているのでGitHubには上がりません。")
     sys.exit(1)
 
-model = (os.getenv("GEMINI_MODEL") or "").strip() or DEFAULT_MODEL
+model = (os.getenv("GEMINI_MODEL") or "").strip()
+if not model:
+    model = DEFAULT_MODEL
+elif model in OLD_MODEL_ALIASES:
+    model = OLD_MODEL_ALIASES[model]
+    print(f"※旧モデル名のため {model} に切り替えました")
 
 # 保存先フォルダ（.gitignore でGit管理外にしてある）
 out_dir = Path("screenshots")
