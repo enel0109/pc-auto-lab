@@ -1,7 +1,7 @@
 """Step 5: 橋渡し — GitHub Issue に書いた指示を PC 操作（step4_agent）へ渡す。
 
 仕組み:
-  1. 公開リポジトリ enel0109/pc-auto-lab の open な Issue を 30 秒おきに確認する
+  1. 公開リポジトリ enel0109/pc-auto-lab の open な Issue を 65 秒おき（約1分おき）に確認する
      （APIトークン不要。.env に GITHUB_TOKEN があれば任意で使う）
   2. 次のすべてを満たす Issue だけを対象にする
        - 作成者が enel0109 本人（user.login == ALLOWED_OWNER）
@@ -37,7 +37,8 @@ pyautogui.FAILSAFE = True
 ALLOWED_OWNER = "enel0109"
 REPO = "enel0109/pc-auto-lab"
 REQUIRED_LABEL = "pc-task"
-POLL_INTERVAL = 30
+# 約1分おき（1時間で約55回）。認証なしの GitHub API 上限（60回/時）に収まる間隔
+POLL_INTERVAL = 65
 
 API_URL = f"https://api.github.com/repos/{REPO}/issues"
 SEEN_FILE = Path(".seen_issues.json")

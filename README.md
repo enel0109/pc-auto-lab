@@ -114,7 +114,7 @@ Step 1 OK!
 
 `step5_bridge.py` は、GitHub Issue に書いた指示を PC 操作（Step 4 の `run_goal`）へ橋渡しするスクリプトです。
 
-1. 公開リポジトリ `enel0109/pc-auto-lab` の Issue を **30秒おき** に確認（公開 Issue の読み取りなので API トークンは不要。`Ctrl+C` で終了）
+1. 公開リポジトリ `enel0109/pc-auto-lab` の Issue を **65秒おき（約1分おき）** に確認（公開 Issue の読み取りなので API トークンは不要。`Ctrl+C` で終了）。1時間で約55回なので、認証なしの GitHub API 上限（60回/時）を超えずに回せます
 2. 次の条件を **すべて** 満たす Issue だけを対象にする
    - 作成者が **enel0109 本人**（`user.login == "enel0109"`）。他人が作った Issue は無視する
    - ラベル **`pc-task`** が付いている
