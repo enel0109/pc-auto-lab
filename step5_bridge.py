@@ -9,7 +9,8 @@
        - open である
        - Pull Request ではない
        - まだ処理していない（.seen_issues.json に無い）
-  3. 見つけたら番号・タイトル・本文を表示し「この指示をPCで試しますか？ (y/n)」で確認
+  3. 見つけたら番号・タイトル・本文を表示し「この指示を PC で試しますか？ (y/n)」で確認
+     （y/n 以外の誤入力は聞き直し、Windows では確認前に溜まっていたキー入力も捨てる）
   4. y のときだけ step4_agent.run_goal(指示) を実行する
      （スクショ → Gemini 判定 → マウス移動 → 「この場所をクリックしますか？ (y/n)」でクリック）
   5. 確認した Issue の番号は .seen_issues.json に保存し、同じ Issue を何度も聞かない
@@ -203,9 +204,7 @@ def handle_issue(issue, seen, seen_path=SEEN_FILE):
     print(body)
     print("========================================")
 
-    answer = input("この指示をPCで試しますか？ (y/n) > ").strip().lower()
-
-    if answer == "y":
+    if step4_agent.ask_yes_no("この指示を PC で試しますか？ (y/n) > "):
         goal = build_goal(issue)
         try:
             result = step4_agent.run_goal(goal)

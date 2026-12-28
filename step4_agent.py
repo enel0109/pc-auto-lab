@@ -10,6 +10,11 @@ from dotenv import load_dotenv
 from google import genai
 import pyautogui
 
+try:
+    import msvcrt  # Windows でのみ使えるキー入力用モジュール
+except ImportError:  # Windows 以外
+    msvcrt = None
+
 # 暴走防止の保険（Step 1〜3 と同じ）
 pyautogui.FAILSAFE = True
 
@@ -19,6 +24,38 @@ DEFAULT_MODEL = "gemini-3.5-flash-lite"
 OLD_MODEL_ALIASES = {"gemini-2.5-flash": DEFAULT_MODEL}
 DEFAULT_GOAL = "スタートボタンをクリックして"
 JSON_FORMAT = '{"found": true, "target": "対象の名前", "reason": "理由", "x": 123, "y": 456}'
+
+
+def flush_stdin():
+    """Windows で、確認前に溜まっていたキー入力（打ち間違いや余分な Enter）を捨てる。
+
+    非 Windows では何もしない。
+    """
+    if msvcrt is None:
+        return
+    try:
+        while msvcrt.kbhit():
+            msvcrt.getwch()
+    except Exception:
+        pass
+
+
+def ask_yes_no(prompt):
+    """y/n の確認を取る。「y」なら True、「n」なら False（大文字小文字は無視）。
+
+    それ以外の入力（空や「yt6y」のような誤入力）は、スキップとして扱わず
+    「y」か「n」を入力してください、と表示して同じ質問を聞き直す。
+    確認の直前に残っていたキー入力も flush_stdin() で捨てる。
+    """
+    while True:
+        flush_stdin()
+        raw = input(prompt)
+        answer = raw.strip().lower()
+        if answer == "y":
+            return True
+        if answer == "n":
+            return False
+        print(f"「y」か「n」を入力してください（入力: {raw.strip()}）")
 
 
 def extract_json(text):
@@ -188,8 +225,7 @@ def run_goal(goal):
     print("マウスをそこへゆっくり動かします…")
     pyautogui.moveTo(cx, cy, duration=0.8)
 
-    answer = input("この場所をクリックしますか？ (y/n) > ").strip().lower()
-    if answer == "y":
+    if ask_yes_no("この場所をクリックしますか？ (y/n) > "):
         pyautogui.click()
         print("クリックしました！")
         return "clicked"
