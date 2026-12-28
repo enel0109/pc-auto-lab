@@ -3,7 +3,6 @@ import os
 import re
 import sys
 import time
-from datetime import datetime
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -148,7 +147,7 @@ def run_goal(goal):
     w, h = pyautogui.size()
     print(f"画面サイズ: {w} x {h}")
 
-    filename = out_dir / f"step4_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
+    filename = out_dir / "latest.png"  # 毎回上書きして1枚だけ残す
     img = pyautogui.screenshot()
     img.save(filename)
     print(f"保存完了: {filename}  （画像サイズ: {img.width} x {img.height}）")

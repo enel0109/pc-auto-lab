@@ -1,6 +1,5 @@
 import os
 import sys
-from datetime import datetime
 from pathlib import Path
 import time
 
@@ -50,7 +49,7 @@ time.sleep(3)
 size = pyautogui.size()
 print(f"画面サイズ: {size.width} x {size.height}")
 
-filename = out_dir / f"step3_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
+filename = out_dir / "latest.png"  # 毎回上書きして1枚だけ残す
 img = pyautogui.screenshot()
 img.save(filename)
 print(f"保存完了: {filename}")

@@ -1,7 +1,7 @@
 """Step 6: 連続操作 — スクショ → Gemini が次の1手 → 確認 → 実行 を繰り返す。
 
 仕組み（最大 MAX_STEPS = 10 手）:
-  1. 画面全体のスクリーンショットを撮って screenshots/step6_YYYYMMDD_HHMMSS_step{N}.png に保存
+  1. 画面全体のスクリーンショットを撮って screenshots/latest.png に上書き保存（毎回1枚だけ残す）
   2. ゴール・これまでの実行履歴・現在の画面を Gemini API に送り、次の1手を JSON で受け取る
   3. 内容を表示し、step4_agent.ask_yes_no(...) で「(y/n)」の確認を取る
      （クリック系は確認の前にマウスを対象へ移動して目視確認させる）
@@ -24,7 +24,6 @@ import math
 import os
 import sys
 import time
-from datetime import datetime
 from pathlib import Path
 
 from google import genai
@@ -214,7 +213,7 @@ def run_task(goal, max_steps=MAX_STEPS, client=None):
 
     for step_no in range(1, max_steps + 1):
         print(f"\n----- {step_no}手目 / 最大 {max_steps}手 -----")
-        filename = out_dir / f"step6_{datetime.now().strftime('%Y%m%d_%H%M%S')}_step{step_no}.png"
+        filename = out_dir / "latest.png"  # 毎回上書きして1枚だけ残す
         img = pyautogui.screenshot()
         img.save(filename)
         print(f"保存完了: {filename}  （画像サイズ: {img.width} x {img.height}）")
