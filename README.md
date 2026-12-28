@@ -2,22 +2,28 @@
 
 PythonでPC操作を自動化する練習用リポジトリです。
 
+> **⚠ このリポジトリは公開（Public）です。**
+> 誰でも Issue を作れます。**Issue には個人情報・パスワード・APIキー・秘密情報は絶対に書かないでください。**
+> Step 5 が実行するのは「作成者が enel0109 本人」かつ「ラベル `pc-task`」の open な Issue だけです。
+> 他人の Issue は無視します。実行前には必ず `y/n` の確認が入ります。
+
 | Step | テーマ | 内容 |
 | --- | --- | --- |
 | Step 1 | 手 | マウス／キーボード操作（`step1_hand.py`） |
 | Step 2 | 目 | スクリーンショット取得（`step2_eye.py`） |
 | Step 3 | 頭脳 | Gemini APIでスクショを認識・判断（`step3_brain.py`） |
 | Step 4 | 合体 | 目＋頭脳＋手（`step4_agent.py`：確認付きAIクリック） |
+| Step 5 | 橋渡し | GitHub Issue の指示をPC操作へ（`step5_bridge.py`：確認付き） |
 
 ## かんたん実行（ダブルクリック）
 
-初回だけ `git pull` で `.bat` ファイルを取ってくれば、あとは `run_step1.bat` ／ `run_step2.bat` ／ `run_step3.bat` ／ `run_step4.bat` をダブルクリックするだけで動きます。
+初回だけ `git pull` で `.bat` ファイルを取ってくれば、あとは `run_step1.bat` ／ `run_step2.bat` ／ `run_step3.bat` ／ `run_step4.bat` ／ `run_step5.bat` をダブルクリックするだけで動きます。
 
 ダブルクリックすると、次の処理が自動でまとめて行われます。
 
 1. `git pull` で最新版に更新
 2. `.venv`（仮想環境）が無ければ作成し、`requirements.txt` のパッケージを更新
-3. `step1_hand.py` ／ `step2_eye.py` ／ `step3_brain.py` ／ `step4_agent.py` を実行
+3. `step1_hand.py` ／ `step2_eye.py` ／ `step3_brain.py` ／ `step4_agent.py` ／ `step5_bridge.py` を実行
 
 実行が終わると画面が止まったままになるので、結果を確認してから何かキーを押すと閉じられます。
 
@@ -39,6 +45,7 @@ python -m venv .venv
 .venv\Scripts\python.exe step2_eye.py
 .venv\Scripts\python.exe step3_brain.py
 .venv\Scripts\python.exe step4_agent.py
+.venv\Scripts\python.exe step5_bridge.py
 ```
 
 `activate` で有効化する場合は次の通りですが、PowerShell の実行ポリシーで
@@ -103,6 +110,37 @@ Step 1 OK!
 対象が見つからなかったときや、回答を JSON として読めなかったときは、生の回答を表示して何も動かさずに終了します。座標は画面の範囲に収まるよう調整してから使います。
 事前の準備（APIキーの設定）は Step 3 と同じです。`run_step4.bat` をダブルクリックするか、`.venv\Scripts\python.exe step4_agent.py` で実行してください。
 
+## Step 5 でやること（ピクル ⇄ GitHub Issue ⇄ PC）
+
+`step5_bridge.py` は、GitHub Issue に書いた指示を PC 操作（Step 4 の `run_goal`）へ橋渡しするスクリプトです。
+
+1. 公開リポジトリ `enel0109/pc-auto-lab` の Issue を **30秒おき** に確認（公開 Issue の読み取りなので API トークンは不要。`Ctrl+C` で終了）
+2. 次の条件を **すべて** 満たす Issue だけを対象にする
+   - 作成者が **enel0109 本人**（`user.login == "enel0109"`）。他人が作った Issue は無視する
+   - ラベル **`pc-task`** が付いている
+   - **open** である
+   - Pull Request ではない
+   - まだ処理していない（`.seen_issues.json` に無い）
+3. 見つけたら番号・タイトル・本文を表示し、「この指示をPCで試しますか？ (y/n) >」で確認
+4. `y` のときだけ Step 4 と同じ処理（スクショ → Gemini 判定 → マウス移動 →「この場所をクリックしますか？ (y/n) >」で確認してクリック）を実行
+5. 確認した Issue の番号はローカルの `.seen_issues.json`（`.gitignore` で除外）に記録し、同じ Issue を何度も聞かない
+
+### Issue の書き方
+
+GitHub で新しい Issue を作り、タイトルと本文に「PCにやらせたい操作」を書いて、ラベル `pc-task` を付けてください。本文は指示の一部としてそのまま Gemini に渡されます。
+
+### 公開リポジトリでのセキュリティ注意（重要）
+
+- **Issue には個人情報・パスワード・APIキー・住所・口座情報などの秘密情報は絶対に書かないでください。** Issue は誰でも読めます。
+- 実行されるのは **enel0109 本人が作成した** かつ **ラベル `pc-task`** の **open な Issue** だけです。他人の Issue や PR は絶対に実行しません。
+- 勝手な自動実行はしません。Issue を見つけても **`y/n` 確認**、クリック前にも **もう一度 `y/n` 確認** の2段階です。
+- `n` を選んだ Issue も処理済みとして記録されます。もう一度試したいときは `.seen_issues.json` からその番号を消すか、新しい Issue を作ってください。
+- `.env` に `GITHUB_TOKEN` を入れておけば任意で認証して取得します（無くても動きます）。レート制限や通信エラーになったときは表示して次の回に待ちます。
+- 実行中に止めたいときは `Ctrl+C`、またはマウスを画面の左上すみへ（`pyautogui.FAILSAFE`）。
+- 画面のスクショは Gemini API に送信されます（Step 3・4 と同じ）。機密情報が映っている画面では実行しないでください。
+
+事前の準備（APIキーの設定）は Step 3 と同じです。`run_step5.bat` をダブルクリックするか、`.venv\Scripts\python.exe step5_bridge.py` で実行してください。
+
 ## 安全メモ
 
 実行中に止めたいときは、**マウスを画面の左上すみへ持っていく**と強制停止します（`pyautogui.FAILSAFE = True`）。
@@ -111,7 +149,7 @@ Step 1 OK!
 ## 注意
 
 APIキーなどを入れる `.env` や、スクリーンショット画像（`*.png` / `*.jpg` / `*.jpeg`）、
-保存先フォルダ（`screenshots/`）は `.gitignore` で除外しています。
+保存先フォルダ（`screenshots/`）、処理済み Issue 番号の記録（`.seen_issues.json`）は `.gitignore` で除外しています。
 リポジトリに入っているのは `.env.example`（キーの枠だけの見本）です。
 
-なお Step 3・4 では撮影した画面を Google の Gemini API に送信します。機密情報が映っている画面では実行しないでください。
+なお Step 3・4・5 では撮影した画面を Google の Gemini API に送信します。機密情報が映っている画面では実行しないでください。

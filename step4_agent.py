@@ -53,30 +53,53 @@ def clamp(value, low, high):
     return max(low, min(high, value))
 
 
-def main():
-    # .env を読み込む（.env は .gitignore でGit管理外）
-    load_dotenv()
+class SetupError(Exception):
+    """GEMINI_API_KEY の未設定など、実行前に準備が必要な状態。"""
 
+
+SETUP_GUIDE = (
+    "GEMINI_API_KEY が設定されていません。\n"
+    "次の手順で設定してください。\n"
+    "  1. Google AI Studio (https://aistudio.google.com/apikey) で無料のAPIキーを取得\n"
+    "  2. このフォルダの .env.example をコピーして .env にリネーム\n"
+    "  3. .env を開き、GEMINI_API_KEY= の右側に取得したキーを貼る\n"
+    "  ※ .env は .gitignore で除外されているのでGitHubには上がりません。"
+)
+
+
+def get_api_key():
+    """.env を読み込み、GEMINI_API_KEY を返す。未設定なら SetupError を送出する。"""
+    load_dotenv()
     api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
     if not api_key or api_key == SAMPLE_KEY:
-        print("GEMINI_API_KEY が設定されていません。")
-        print("次の手順で設定してください。")
-        print("  1. Google AI Studio (https://aistudio.google.com/apikey) で無料のAPIキーを取得")
-        print("  2. このフォルダの .env.example をコピーして .env にリネーム")
-        print("  3. .env を開き、GEMINI_API_KEY= の右側に取得したキーを貼る")
-        print("  ※ .env は .gitignore で除外されているのでGitHubには上がりません。")
-        sys.exit(1)
+        raise SetupError(SETUP_GUIDE)
+    return api_key
 
+
+def get_model():
+    """使用する Gemini モデル名を返す（旧モデル名は自動で新しい名前に読み替え）。"""
     model = (os.getenv("GEMINI_MODEL") or "").strip()
     if not model:
-        model = DEFAULT_MODEL
-    elif model in OLD_MODEL_ALIASES:
-        model = OLD_MODEL_ALIASES[model]
-        print(f"※旧モデル名のため {model} に切り替えました")
+        return DEFAULT_MODEL
+    if model in OLD_MODEL_ALIASES:
+        return OLD_MODEL_ALIASES[model]
+    return model
 
-    goal = input("AIにやらせたい操作（例: 検索ボックスをクリックして）> ").strip()
-    if not goal:
-        goal = DEFAULT_GOAL
+
+def run_goal(goal):
+    """指示 goal を1回実行する（Step 5 の step5_bridge.py からも呼び出す）。
+
+    スクリーンショット撮影 → Gemini でクリック対象を判定 → マウス移動 →
+    「この場所をクリックしますか？ (y/n)」で確認 → y のときだけクリック。
+
+    戻り値は結果を表す文字列:
+      "clicked" / "cancelled" / "not_found" / "parse_error" / "error"
+    APIキー未設定など設定の問題は SetupError を送出する。
+    """
+    api_key = get_api_key()
+    model = get_model()
+    if (os.getenv("GEMINI_MODEL") or "").strip() in OLD_MODEL_ALIASES:
+        print(f"※旧モデル名のため {model} に切り替えました")
 
     # 保存先フォルダ（.gitignore でGit管理外にしてある）
     out_dir = Path("screenshots")
@@ -117,7 +140,7 @@ def main():
     except Exception as e:
         print("\nGemini への問い合わせでエラーが発生しました:", type(e).__name__)
         print(str(e))
-        sys.exit(1)
+        return "error"
 
     raw = response.text or ""
     data = extract_json(raw)
@@ -125,7 +148,7 @@ def main():
         print("\n===== Gemini の生レスポンス =====")
         print(raw or "（回答が空でした）")
         print("\nJSONとして解析できなかったので、何も動かさずに終了します。")
-        sys.exit(1)
+        return "parse_error"
 
     found = data.get("found")
     if isinstance(found, str):
@@ -134,7 +157,7 @@ def main():
         print("\n===== Gemini の生レスポンス =====")
         print(raw)
         print("\n対象が見つからなかったので、何も動かさずに終了します。")
-        sys.exit(0)
+        return "not_found"
 
     target = data.get("target", "（名前なし）")
     reason = data.get("reason", "（理由なし）")
@@ -145,7 +168,7 @@ def main():
         print("\n===== Gemini の生レスポンス =====")
         print(raw)
         print("\n座標 (x, y) が読み取れなかったので、何も動かさずに終了します。")
-        sys.exit(1)
+        return "error"
 
     # 画像の実サイズと画面サイズが違う場合（高DPIなど）に合わせてスケーリング
     scale_x = w / img.width
@@ -169,8 +192,30 @@ def main():
     if answer == "y":
         pyautogui.click()
         print("クリックしました！")
-    else:
-        print("キャンセルしました（マウスは動かしたままです）。")
+        return "clicked"
+    print("キャンセルしました（マウスは動かしたままです）。")
+    return "cancelled"
+
+
+def main():
+    # 入力を求める前に、.env の設定を確認しておく
+    try:
+        get_api_key()
+    except SetupError as e:
+        print(e)
+        sys.exit(1)
+
+    goal = input("AIにやらせたい操作（例: 検索ボックスをクリックして）> ").strip()
+    if not goal:
+        goal = DEFAULT_GOAL
+
+    try:
+        result = run_goal(goal)
+    except SetupError as e:
+        print(e)
+        sys.exit(1)
+    if result == "error":
+        sys.exit(1)
 
 
 if __name__ == "__main__":

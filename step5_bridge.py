@@ -1,0 +1,289 @@
+"""Step 5: 橋渡し — GitHub Issue に書いた指示を PC 操作（step4_agent）へ渡す。
+
+仕組み:
+  1. 公開リポジトリ enel0109/pc-auto-lab の open な Issue を 30 秒おきに確認する
+     （APIトークン不要。.env に GITHUB_TOKEN があれば任意で使う）
+  2. 次のすべてを満たす Issue だけを対象にする
+       - 作成者が enel0109 本人（user.login == ALLOWED_OWNER）
+       - ラベル pc-task が付いている
+       - open である
+       - Pull Request ではない
+       - まだ処理していない（.seen_issues.json に無い）
+  3. 見つけたら番号・タイトル・本文を表示し「この指示をPCで試しますか？ (y/n)」で確認
+  4. y のときだけ step4_agent.run_goal(指示) を実行する
+     （スクショ → Gemini 判定 → マウス移動 → 「この場所をクリックしますか？ (y/n)」でクリック）
+  5. 確認した Issue の番号は .seen_issues.json に保存し、同じ Issue を何度も聞かない
+
+止め方: Ctrl+C、またはマウスを画面の左上すみへ（pyautogui.FAILSAFE）。
+"""
+
+import json
+import os
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+import requests
+from dotenv import load_dotenv
+import pyautogui
+
+import step4_agent
+
+# 暴走防止の保険（Step 1〜4 と同じ）
+pyautogui.FAILSAFE = True
+
+ALLOWED_OWNER = "enel0109"
+REPO = "enel0109/pc-auto-lab"
+REQUIRED_LABEL = "pc-task"
+POLL_INTERVAL = 30
+
+API_URL = f"https://api.github.com/repos/{REPO}/issues"
+SEEN_FILE = Path(".seen_issues.json")
+PER_PAGE = 100
+TIMEOUT = 15
+USER_AGENT = "pc-auto-lab-step5-bridge"
+
+
+class FetchError(Exception):
+    """GitHub API から Issue を取得できなかった（レート制限・応答異常など）。"""
+
+
+def load_seen(path=SEEN_FILE):
+    """処理済み Issue 番号の集合を読み込む。ファイルが無い・壊れているときは空。"""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+        data = json.loads(text)
+    except (FileNotFoundError, OSError, json.JSONDecodeError, ValueError):
+        return set()
+
+    if isinstance(data, dict):
+        data = data.get("seen", [])
+    if not isinstance(data, list):
+        return set()
+
+    seen = set()
+    for n in data:
+        if isinstance(n, int) and not isinstance(n, bool):
+            seen.add(n)
+    return seen
+
+
+def save_seen(seen, path=SEEN_FILE):
+    """処理済み Issue 番号の集合を JSON で保存する。"""
+    numbers = sorted(n for n in seen if isinstance(n, int) and not isinstance(n, bool))
+    payload = {"seen": numbers}
+    Path(path).write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+
+def has_label(issue, label_name):
+    """Issue に指定ラベルが付いているか（大文字小文字は無視）。"""
+    labels = issue.get("labels") or []
+    if not isinstance(labels, list):
+        return False
+    wanted = label_name.strip().lower()
+    for label in labels:
+        if isinstance(label, dict):
+            name = label.get("name")
+        else:
+            name = label
+        if isinstance(name, str) and name.strip().lower() == wanted:
+            return True
+    return False
+
+
+def is_allowed_issue(issue, seen):
+    """PC操作の指示として扱ってよい Issue かどうか。
+
+    公開リポジトリなので、他人が作った Issue・PR・未処理でない Issue は絶対に通さない。
+    """
+    if not isinstance(issue, dict):
+        return False
+    if "pull_request" in issue:
+        # Issues API の結果には Pull Request も混ざるので除外する
+        return False
+    if issue.get("state") != "open":
+        return False
+
+    user = issue.get("user")
+    login = user.get("login") if isinstance(user, dict) else None
+    if login != ALLOWED_OWNER:
+        return False
+
+    if not has_label(issue, REQUIRED_LABEL):
+        return False
+
+    number = issue.get("number")
+    if not isinstance(number, int) or isinstance(number, bool):
+        return False
+    if number in seen:
+        return False
+
+    return True
+
+
+def filter_new_issues(issues, seen):
+    """新しく確認すべき Issue だけを、番号の古い順に返す。"""
+    if not isinstance(issues, list):
+        return []
+    picked = [issue for issue in issues if is_allowed_issue(issue, seen)]
+    picked.sort(key=lambda issue: issue["number"])
+    return picked
+
+
+def build_goal(issue):
+    """Issue のタイトルと本文から、step4_agent に渡す指示文字列を作る。"""
+    title = (issue.get("title") or "").strip()
+    body = (issue.get("body") or "").strip()
+    if body:
+        return f"{title}\n{body}"
+    return title
+
+
+def fetch_open_issues(token=None):
+    """ラベル pc-task が付いた open Issue を取得する。失敗時は FetchError。"""
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": USER_AGENT,
+    }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+
+    params = {"state": "open", "labels": REQUIRED_LABEL, "per_page": PER_PAGE}
+
+    try:
+        resp = requests.get(API_URL, headers=headers, params=params, timeout=TIMEOUT)
+    except requests.RequestException as e:
+        raise FetchError(f"通信エラー: {type(e).__name__}: {e}") from e
+
+    if resp.status_code in (403, 429) and (
+        resp.headers.get("X-RateLimit-Remaining") == "0" or resp.status_code == 429
+    ):
+        reset = resp.headers.get("X-RateLimit-Reset")
+        reset_text = ""
+        if reset and reset.isdigit():
+            reset_at = datetime.fromtimestamp(int(reset))
+            reset_text = f"（解除予定: {reset_at.strftime('%H:%M:%S')}）"
+        raise FetchError(
+            f"GitHub API のレート制限に達しました{reset_text}。"
+            "しばらく待つか、.env に GITHUB_TOKEN を設定してください。"
+        )
+
+    if resp.status_code == 403:
+        raise FetchError("GitHub API に拒否されました（403）。時間をおいて再試行します。")
+
+    if resp.status_code >= 400:
+        raise FetchError(f"GitHub API がエラーを返しました（HTTP {resp.status_code}）。")
+
+    try:
+        data = resp.json()
+    except ValueError as e:
+        raise FetchError("GitHub API の応答を JSON として読めませんでした。") from e
+
+    if not isinstance(data, list):
+        raise FetchError("GitHub API の応答が想定の形式ではありません。")
+
+    return data
+
+
+def handle_issue(issue, seen, seen_path=SEEN_FILE):
+    """1件の Issue を表示して y/n 確認し、y なら step4_agent.run_goal を実行する。"""
+    number = issue["number"]
+    title = (issue.get("title") or "").strip() or "（タイトルなし）"
+    body = (issue.get("body") or "").strip() or "（本文なし）"
+
+    print("\n========================================")
+    print(f"新しい Issue を見つけました: #{number}")
+    print(f"タイトル: {title}")
+    print("本文:")
+    print(body)
+    print("========================================")
+
+    answer = input("この指示をPCで試しますか？ (y/n) > ").strip().lower()
+
+    if answer == "y":
+        goal = build_goal(issue)
+        try:
+            result = step4_agent.run_goal(goal)
+        except step4_agent.SetupError as e:
+            print(e)
+            print("設定が済んでいないため実行できません。この Issue は未処理のままにして、次の回にまた確認します。")
+            return
+        except pyautogui.FailSafeException:
+            print("マウスが画面左上に移動したため、フェイルセーフで強制停止しました。")
+            print("この Issue は未処理のままにして、次の回にまた確認します。")
+            return
+        print(f"実行結果: {result}")
+    else:
+        print("スキップしました（この Issue は処理済みとして記録します）。")
+
+    seen.add(number)
+    save_seen(seen, seen_path)
+    print(f"処理済み Issue 番号: {sorted(seen)}")
+
+
+def poll_once(seen, token=None, seen_path=SEEN_FILE):
+    """GitHub API を1回確認し、新しい Issue があれば順に handle_issue する。"""
+    stamp = datetime.now().strftime("%H:%M:%S")
+    try:
+        issues = fetch_open_issues(token)
+    except FetchError as e:
+        print(f"[{stamp}] {e} 次の回に待ちます。")
+        return
+
+    new_issues = filter_new_issues(issues, seen)
+    if not new_issues:
+        print(f"[{stamp}] 新しい指示はありません（open の {REQUIRED_LABEL} Issue {len(issues)} 件を確認）")
+        return
+
+    print(f"[{stamp}] 新しい指示が {len(new_issues)} 件あります。")
+    for issue in new_issues:
+        handle_issue(issue, seen, seen_path)
+
+
+def main():
+    # .env を読み込む（.env は .gitignore でGit管理外）
+    load_dotenv()
+    token = (os.getenv("GITHUB_TOKEN") or "").strip() or None
+
+    try:
+        step4_agent.get_api_key()
+    except step4_agent.SetupError as e:
+        print(e)
+        sys.exit(1)
+
+    print("Step 5 橋渡し: GitHub Issue の指示を確認します")
+    print(f"  対象リポジトリ: {REPO}")
+    print(f"  条件: {ALLOWED_OWNER} 本人が作成した open の Issue にラベル「{REQUIRED_LABEL}」")
+    print(f"  確認間隔: {POLL_INTERVAL} 秒（Ctrl+C で終了）")
+    if token:
+        print("  GITHUB_TOKEN: あり（認証して取得します）")
+    else:
+        print("  GITHUB_TOKEN: なし（公開 Issue をそのまま読み取ります）")
+
+    seen = load_seen()
+    print(f"  処理済み Issue 番号: {sorted(seen) if seen else 'なし'}")
+
+    try:
+        while True:
+            poll_once(seen, token)
+            time.sleep(POLL_INTERVAL)
+    except KeyboardInterrupt:
+        print("\n中断しました（Ctrl+C）。")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\n中断しました（Ctrl+C）。")
+    except pyautogui.FailSafeException:
+        print("\nマウスが画面左上に移動したため、フェイルセーフで強制停止しました。")
+    except Exception as e:
+        print("\nエラーが発生しました:", type(e).__name__)
+        print(str(e))
+        sys.exit(1)
