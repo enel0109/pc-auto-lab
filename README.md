@@ -13,17 +13,18 @@ PythonでPC操作を自動化する練習用リポジトリです。
 | Step 2 | 目 | スクリーンショット取得（`step2_eye.py`） |
 | Step 3 | 頭脳 | Gemini APIでスクショを認識・判断（`step3_brain.py`） |
 | Step 4 | 合体 | 目＋頭脳＋手（`step4_agent.py`：確認付きAIクリック） |
-| Step 5 | 橋渡し | GitHub Issue の指示をPC操作へ（`step5_bridge.py`：確認付き） |
+| Step 5 | 橋渡し | GitHub Issue の指示をPC操作へ（`step5_bridge.py`：確認付き、Step 6の連続操作を呼び出す） |
+| Step 6 | 連続操作 | スクショ→AIが次の1手→確認→実行のループ（`step6_multi.py`：最大10手） |
 
 ## かんたん実行（ダブルクリック）
 
-初回だけ `git pull` で `.bat` ファイルを取ってくれば、あとは `run_step1.bat` ／ `run_step2.bat` ／ `run_step3.bat` ／ `run_step4.bat` ／ `run_step5.bat` をダブルクリックするだけで動きます。
+初回だけ `git pull` で `.bat` ファイルを取ってくれば、あとは `run_step1.bat` ／ `run_step2.bat` ／ `run_step3.bat` ／ `run_step4.bat` ／ `run_step5.bat` ／ `run_step6.bat` をダブルクリックするだけで動きます。
 
 ダブルクリックすると、次の処理が自動でまとめて行われます。
 
 1. `git pull` で最新版に更新
 2. `.venv`（仮想環境）が無ければ作成し、`requirements.txt` のパッケージを更新
-3. `step1_hand.py` ／ `step2_eye.py` ／ `step3_brain.py` ／ `step4_agent.py` ／ `step5_bridge.py` を実行
+3. `step1_hand.py` ／ `step2_eye.py` ／ `step3_brain.py` ／ `step4_agent.py` ／ `step5_bridge.py` ／ `step6_multi.py` を実行
 
 実行が終わると画面が止まったままになるので、結果を確認してから何かキーを押すと閉じられます。
 
@@ -46,6 +47,7 @@ python -m venv .venv
 .venv\Scripts\python.exe step3_brain.py
 .venv\Scripts\python.exe step4_agent.py
 .venv\Scripts\python.exe step5_bridge.py
+.venv\Scripts\python.exe step6_multi.py
 ```
 
 `activate` で有効化する場合は次の通りですが、PowerShell の実行ポリシーで
@@ -112,7 +114,7 @@ Step 1 OK!
 
 ## Step 5 でやること（ピクル ⇄ GitHub Issue ⇄ PC）
 
-`step5_bridge.py` は、GitHub Issue に書いた指示を PC 操作（Step 4 の `run_goal`）へ橋渡しするスクリプトです。
+`step5_bridge.py` は、GitHub Issue に書いた指示を PC 操作（Step 6 の `step6_multi.run_task`：連続操作）へ橋渡しするスクリプトです。
 
 1. 公開リポジトリ `enel0109/pc-auto-lab` の Issue を **65秒おき（約1分おき）** に確認（公開 Issue の読み取りなので API トークンは不要。`Ctrl+C` で終了）。1時間で約55回なので、認証なしの GitHub API 上限（60回/時）を超えずに回せます
 2. 次の条件を **すべて** 満たす Issue だけを対象にする
@@ -122,7 +124,7 @@ Step 1 OK!
    - Pull Request ではない
    - まだ処理していない（`.seen_issues.json` に無い）
 3. 見つけたら番号・タイトル・本文を表示し、「この指示を PC で試しますか？ (y/n) >」で確認（`y` / `n` 以外の誤入力は聞き直し、Windows では確認前に溜まっていたキー入力も捨てる）
-4. `y` のときだけ Step 4 と同じ処理（スクショ → Gemini 判定 → マウス移動 →「この場所をクリックしますか？ (y/n) >」で確認してクリック）を実行
+4. `y` のときだけ Step 6 の連続操作（スクショ → Gemini が次の1手 → 確認 → 実行 を最大10手まで繰り返す）を実行。1クリックだけの指示でも、1手目に `click`、2手目に `done` が返って自然に終わります
 5. 確認した Issue の番号はローカルの `.seen_issues.json`（`.gitignore` で除外）に記録し、同じ Issue を何度も聞かない
 
 ### Issue の書き方
@@ -133,13 +135,43 @@ GitHub で新しい Issue を作り、タイトルと本文に「PCにやらせ�
 
 - **Issue には個人情報・パスワード・APIキー・住所・口座情報などの秘密情報は絶対に書かないでください。** Issue は誰でも読めます。
 - 実行されるのは **enel0109 本人が作成した** かつ **ラベル `pc-task`** の **open な Issue** だけです。他人の Issue や PR は絶対に実行しません。
-- 勝手な自動実行はしません。Issue を見つけても **`y/n` 確認**、クリック前にも **もう一度 `y/n` 確認** の2段階です。
+- 勝手な自動実行はしません。Issue を見つけても **`y/n` 確認**、各操作の実行前にも **もう一度 `y/n` 確認** が入ります（操作ごとに 1 回）。
 - `n` を選んだ Issue も処理済みとして記録されます。もう一度試したいときは `.seen_issues.json` からその番号を消すか、新しい Issue を作ってください。
 - `.env` に `GITHUB_TOKEN` を入れておけば任意で認証して取得します（無くても動きます）。レート制限や通信エラーになったときは表示して次の回に待ちます。
 - 実行中に止めたいときは `Ctrl+C`、またはマウスを画面の左上すみへ（`pyautogui.FAILSAFE`）。
 - 画面のスクショは Gemini API に送信されます（Step 3・4 と同じ）。機密情報が映っている画面では実行しないでください。
 
 事前の準備（APIキーの設定）は Step 3 と同じです。`run_step5.bat` をダブルクリックするか、`.venv\Scripts\python.exe step5_bridge.py` で実行してください。
+
+## Step 6 でやること（連続操作）
+
+`step6_multi.py` は、1手だけで終わらず、**最大10手（`MAX_STEPS = 10`）まで連続で操作するエージェント**です。
+毎回の流れは次の通りです。
+
+1. 画面全体のスクリーンショットを撮り、`screenshots\step6_YYYYMMDD_HHMMSS_step{N}.png` に保存（`N` は手数）
+2. ゴール・これまでの実行履歴・現在の画面を Gemini API に送り、次の1手を JSON で受け取る
+3. 内容（操作・対象・理由・座標など）を表示し、`y/n` で確認。`y` のときだけ実行し、履歴に追加して次の手へ
+4. `n` を押したら、その時点でタスクを中断（その操作は履歴に追加しません）
+5. AI が `done` を返したら正常終了。10手に達したら終了します
+
+AI が返すアクション（JSON形式）:
+
+| action | 内容 | 確認前後の動き |
+| --- | --- | --- |
+| `click` | クリック | 確認の前にマウスを対象へゆっくり移動（0.6秒）→ 確認 → クリック |
+| `double_click` | ダブルクリック | 同上 → ダブルクリック |
+| `type` | 文字入力 | 英語・数字だけならキーを直接打ち込み（`pyautogui.write`）、日本語などを含むならクリップボードにコピーして貼り付け（`pyperclip` → `Ctrl+V`） |
+| `press` | キーを押す | 1つなら `pyautogui.press`、同時押し（例: `["ctrl", "l"]`）なら `pyautogui.hotkey`。許可したキー（英数字・記号・修飾キー・名前付きキー）以外は拒否。2つ以上は最後以外が修飾キー（ctrl / alt / shift / win）であること |
+| `scroll` | スクロール | 正＝上、負＝下。`-2000〜2000` に収める |
+| `wait` | 待つ | `0.5〜5.0` 秒に収める |
+| `done` | 完了 | 理由を表示してループを正常終了 |
+
+- 座標 (x, y) は画像ピクセル座標として受け取り、画面サイズに合わせてスケーリングし、画面の外に出ないよう調整（clamp）します。
+- 確認は毎回 Step 4 と同じ `ask_yes_no` です（`y` / `n` 以外の誤入力は聞き直し、Windows では確認前に溜まっていたキー入力を捨てます）。
+- JSON として読めない回答や、知らないアクション・読み取れない値が返ってきたときは、何も動かさずに終了します。
+- 日本語の入力に使う `pyperclip` は `requirements.txt` に入っているので、`run_step6.bat` なら自動でインストールされます。
+
+事前の準備（APIキーの設定）は Step 3 と同じです。`run_step6.bat` をダブルクリックするか、`.venv\Scripts\python.exe step6_multi.py` で実行してください。
 
 ## 安全メモ
 
@@ -152,4 +184,4 @@ APIキーなどを入れる `.env` や、スクリーンショット画像（`*.
 保存先フォルダ（`screenshots/`）、処理済み Issue 番号の記録（`.seen_issues.json`）は `.gitignore` で除外しています。
 リポジトリに入っているのは `.env.example`（キーの枠だけの見本）です。
 
-なお Step 3・4・5 では撮影した画面を Google の Gemini API に送信します。機密情報が映っている画面では実行しないでください。
+なお Step 3・4・5・6 では撮影した画面を Google の Gemini API に送信します。機密情報が映っている画面では実行しないでください。

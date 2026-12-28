@@ -1,4 +1,4 @@
-"""Step 5: 橋渡し — GitHub Issue に書いた指示を PC 操作（step4_agent）へ渡す。
+"""Step 5: 橋渡し — GitHub Issue に書いた指示を PC 操作（step6_multi の連続操作）へ渡す。
 
 仕組み:
   1. 公開リポジトリ enel0109/pc-auto-lab の open な Issue を 65 秒おき（約1分おき）に確認する
@@ -11,8 +11,9 @@
        - まだ処理していない（.seen_issues.json に無い）
   3. 見つけたら番号・タイトル・本文を表示し「この指示を PC で試しますか？ (y/n)」で確認
      （y/n 以外の誤入力は聞き直し、Windows では確認前に溜まっていたキー入力も捨てる）
-  4. y のときだけ step4_agent.run_goal(指示) を実行する
-     （スクショ → Gemini 判定 → マウス移動 → 「この場所をクリックしますか？ (y/n)」でクリック）
+  4. y のときだけ step6_multi.run_task(指示) を実行する（Step 6 の連続操作）
+     （スクショ → Gemini が次の1手 → 確認 → 実行 を最大10手まで繰り返す。
+       1クリックだけの指示でも、1手目に click、2手目に done が返って自然に終わる）
   5. 確認した Issue の番号は .seen_issues.json に保存し、同じ Issue を何度も聞かない
 
 止め方: Ctrl+C、またはマウスを画面の左上すみへ（pyautogui.FAILSAFE）。
@@ -30,6 +31,7 @@ from dotenv import load_dotenv
 import pyautogui
 
 import step4_agent
+import step6_multi
 
 # 暴走防止の保険（Step 1〜4 と同じ）
 pyautogui.FAILSAFE = True
@@ -193,7 +195,7 @@ def fetch_open_issues(token=None):
 
 
 def handle_issue(issue, seen, seen_path=SEEN_FILE):
-    """1件の Issue を表示して y/n 確認し、y なら step4_agent.run_goal を実行する。"""
+    """1件の Issue を表示して y/n 確認し、y なら step6_multi.run_task を実行する。"""
     number = issue["number"]
     title = (issue.get("title") or "").strip() or "（タイトルなし）"
     body = (issue.get("body") or "").strip() or "（本文なし）"
@@ -208,7 +210,7 @@ def handle_issue(issue, seen, seen_path=SEEN_FILE):
     if step4_agent.ask_yes_no("この指示を PC で試しますか？ (y/n) > "):
         goal = build_goal(issue)
         try:
-            result = step4_agent.run_goal(goal)
+            result = step6_multi.run_task(goal)
         except step4_agent.SetupError as e:
             print(e)
             print("設定が済んでいないため実行できません。この Issue は未処理のままにして、次の回にまた確認します。")
