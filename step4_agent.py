@@ -1,0 +1,186 @@
+import json
+import os
+import re
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+from dotenv import load_dotenv
+from google import genai
+import pyautogui
+
+# 暴走防止の保険（Step 1〜3 と同じ）
+pyautogui.FAILSAFE = True
+
+SAMPLE_KEY = "ここにGoogle_AI_StudioのAPIキーを貼る"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
+# 旧モデル名が .env に残っていても自動で新しいモデルに切り替える
+OLD_MODEL_ALIASES = {"gemini-2.5-flash": DEFAULT_MODEL}
+DEFAULT_GOAL = "スタートボタンをクリックして"
+JSON_FORMAT = '{"found": true, "target": "対象の名前", "reason": "理由", "x": 123, "y": 456}'
+
+
+def extract_json(text):
+    """Gemini の回答から JSON オブジェクトだけを取り出して dict で返す。取り出せなければ None。"""
+    if not text:
+        return None
+    s = text.strip()
+
+    # コードフェンス（```json ... ```）が付いていたら中身だけにする
+    fence = re.search(r"```(?:json)?\s*(.*?)\s*```", s, re.DOTALL | re.IGNORECASE)
+    if fence:
+        s = fence.group(1).strip()
+
+    try:
+        data = json.loads(s)
+    except (json.JSONDecodeError, ValueError):
+        # 前後に説明文が混ざっていたら、最初の { から最後の } を切り出して試す
+        start = s.find("{")
+        end = s.rfind("}")
+        if start == -1 or end <= start:
+            return None
+        try:
+            data = json.loads(s[start:end + 1])
+        except (json.JSONDecodeError, ValueError):
+            return None
+
+    return data if isinstance(data, dict) else None
+
+
+def clamp(value, low, high):
+    """value を low〜high の範囲に収める。"""
+    return max(low, min(high, value))
+
+
+def main():
+    # .env を読み込む（.env は .gitignore でGit管理外）
+    load_dotenv()
+
+    api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    if not api_key or api_key == SAMPLE_KEY:
+        print("GEMINI_API_KEY が設定されていません。")
+        print("次の手順で設定してください。")
+        print("  1. Google AI Studio (https://aistudio.google.com/apikey) で無料のAPIキーを取得")
+        print("  2. このフォルダの .env.example をコピーして .env にリネーム")
+        print("  3. .env を開き、GEMINI_API_KEY= の右側に取得したキーを貼る")
+        print("  ※ .env は .gitignore で除外されているのでGitHubには上がりません。")
+        sys.exit(1)
+
+    model = (os.getenv("GEMINI_MODEL") or "").strip()
+    if not model:
+        model = DEFAULT_MODEL
+    elif model in OLD_MODEL_ALIASES:
+        model = OLD_MODEL_ALIASES[model]
+        print(f"※旧モデル名のため {model} に切り替えました")
+
+    goal = input("AIにやらせたい操作（例: 検索ボックスをクリックして）> ").strip()
+    if not goal:
+        goal = DEFAULT_GOAL
+
+    # 保存先フォルダ（.gitignore でGit管理外にしてある）
+    out_dir = Path("screenshots")
+    out_dir.mkdir(exist_ok=True)
+
+    print("3秒後に画面を撮影して Gemini に送ります…")
+    time.sleep(3)
+
+    w, h = pyautogui.size()
+    print(f"画面サイズ: {w} x {h}")
+
+    filename = out_dir / f"step4_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
+    img = pyautogui.screenshot()
+    img.save(filename)
+    print(f"保存完了: {filename}  （画像サイズ: {img.width} x {img.height}）")
+
+    full_prompt = (
+        f"指示: {goal}\n\n"
+        "いま送った画像はPCの画面全体のスクリーンショットです。"
+        "指示に合うクリック対象を1つ探してください。\n"
+        "次の形式のJSONだけを返してください（説明文やコードフェンスは付けない）:\n"
+        f"{JSON_FORMAT}\n"
+        "・found: 対象が見つかれば true、見つからなければ false\n"
+        "・target: 対象の名前\n"
+        "・reason: そこだと判断した理由\n"
+        f"・x, y: 対象の中心のピクセル座標。画像の左上 (0, 0) 〜 右下 ({w}, {h})"
+        f"（画像の実サイズ {img.width} x {img.height}）で答える\n"
+        "見つからないときは found を false にし、x と y は 0 にしてください。"
+    )
+
+    print(f"Gemini ({model}) に問い合わせ中…")
+    try:
+        client = genai.Client(api_key=api_key)
+        response = client.models.generate_content(
+            model=model,
+            contents=[full_prompt, img],
+        )
+    except Exception as e:
+        print("\nGemini への問い合わせでエラーが発生しました:", type(e).__name__)
+        print(str(e))
+        sys.exit(1)
+
+    raw = response.text or ""
+    data = extract_json(raw)
+    if data is None:
+        print("\n===== Gemini の生レスポンス =====")
+        print(raw or "（回答が空でした）")
+        print("\nJSONとして解析できなかったので、何も動かさずに終了します。")
+        sys.exit(1)
+
+    found = data.get("found")
+    if isinstance(found, str):
+        found = found.strip().lower() == "true"
+    if not found:
+        print("\n===== Gemini の生レスポンス =====")
+        print(raw)
+        print("\n対象が見つからなかったので、何も動かさずに終了します。")
+        sys.exit(0)
+
+    target = data.get("target", "（名前なし）")
+    reason = data.get("reason", "（理由なし）")
+    try:
+        x = float(data.get("x"))
+        y = float(data.get("y"))
+    except (TypeError, ValueError):
+        print("\n===== Gemini の生レスポンス =====")
+        print(raw)
+        print("\n座標 (x, y) が読み取れなかったので、何も動かさずに終了します。")
+        sys.exit(1)
+
+    # 画像の実サイズと画面サイズが違う場合（高DPIなど）に合わせてスケーリング
+    scale_x = w / img.width
+    scale_y = h / img.height
+    px = round(x * scale_x)
+    py = round(y * scale_y)
+    cx = clamp(px, 0, w - 1)
+    cy = clamp(py, 0, h - 1)
+    if (cx, cy) != (px, py):
+        print(f"※座標 ({px}, {py}) は画面の外だったので ({cx}, {cy}) に合わせました")
+
+    print("\n===== AI が見つけた場所 =====")
+    print(f"対象: {target}")
+    print(f"理由: {reason}")
+    print(f"座標: ({cx}, {cy})  （画面 {w} x {h}）")
+
+    print("マウスをそこへゆっくり動かします…")
+    pyautogui.moveTo(cx, cy, duration=0.8)
+
+    answer = input("この場所をクリックしますか？ (y/n) > ").strip().lower()
+    if answer == "y":
+        pyautogui.click()
+        print("クリックしました！")
+    else:
+        print("キャンセルしました（マウスは動かしたままです）。")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\n中断しました（Ctrl+C）。")
+    except pyautogui.FailSafeException:
+        print("\nマウスが画面左上に移動したため、フェイルセーフで強制停止しました。")
+    except Exception as e:
+        print("\nエラーが発生しました:", type(e).__name__)
+        print(str(e))
+        sys.exit(1)

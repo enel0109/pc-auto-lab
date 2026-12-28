@@ -7,16 +7,17 @@ PythonでPC操作を自動化する練習用リポジトリです。
 | Step 1 | 手 | マウス／キーボード操作（`step1_hand.py`） |
 | Step 2 | 目 | スクリーンショット取得（`step2_eye.py`） |
 | Step 3 | 頭脳 | Gemini APIでスクショを認識・判断（`step3_brain.py`） |
+| Step 4 | 合体 | 目＋頭脳＋手（`step4_agent.py`：確認付きAIクリック） |
 
 ## かんたん実行（ダブルクリック）
 
-初回だけ `git pull` で `.bat` ファイルを取ってくれば、あとは `run_step1.bat` ／ `run_step2.bat` ／ `run_step3.bat` をダブルクリックするだけで動きます。
+初回だけ `git pull` で `.bat` ファイルを取ってくれば、あとは `run_step1.bat` ／ `run_step2.bat` ／ `run_step3.bat` ／ `run_step4.bat` をダブルクリックするだけで動きます。
 
 ダブルクリックすると、次の処理が自動でまとめて行われます。
 
 1. `git pull` で最新版に更新
 2. `.venv`（仮想環境）が無ければ作成し、`requirements.txt` のパッケージを更新
-3. `step1_hand.py` ／ `step2_eye.py` ／ `step3_brain.py` を実行
+3. `step1_hand.py` ／ `step2_eye.py` ／ `step3_brain.py` ／ `step4_agent.py` を実行
 
 実行が終わると画面が止まったままになるので、結果を確認してから何かキーを押すと閉じられます。
 
@@ -37,6 +38,7 @@ python -m venv .venv
 .venv\Scripts\python.exe step1_hand.py
 .venv\Scripts\python.exe step2_eye.py
 .venv\Scripts\python.exe step3_brain.py
+.venv\Scripts\python.exe step4_agent.py
 ```
 
 `activate` で有効化する場合は次の通りですが、PowerShell の実行ポリシーで
@@ -88,6 +90,19 @@ Step 1 OK!
 
 `.env` は `.gitignore` で除外されているため、**APIキーが入った `.env` がGitHubに上がることはありません**。`.env` は自分PCの中だけに置き、他人に渡したりアップロードしたりしないでください。
 
+## Step 4 でやること
+
+`step4_agent.py` は、Step 2 の「目（スクショ）」、Step 3 の「頭脳（Gemini API）」、Step 1 の「手（マウス操作）」を合体させたものです。
+
+1. AIにやらせたい操作を入力（空のままなら「スタートボタンをクリックして」）
+2. 3秒後に画面全体のスクリーンショットを撮って `screenshots\step4_YYYYMMDD_HHMMSS.png` に保存し、画面サイズを表示
+3. Gemini API に画像と指示を送り、クリックすべき場所を JSON（対象名・理由・座標）で受け取る
+4. **まずはクリックせず**、マウスをその場所へゆっくり動かすだけ（「おお、AIがそこを指した！」と視覚的に分かります）
+5. 「この場所をクリックしますか？ (y/n)」と確認して、`y` のときだけクリック。それ以外は「キャンセルしました」と表示して何もしません
+
+対象が見つからなかったときや、回答を JSON として読めなかったときは、生の回答を表示して何も動かさずに終了します。座標は画面の範囲に収まるよう調整してから使います。
+事前の準備（APIキーの設定）は Step 3 と同じです。`run_step4.bat` をダブルクリックするか、`.venv\Scripts\python.exe step4_agent.py` で実行してください。
+
 ## 安全メモ
 
 実行中に止めたいときは、**マウスを画面の左上すみへ持っていく**と強制停止します（`pyautogui.FAILSAFE = True`）。
@@ -99,4 +114,4 @@ APIキーなどを入れる `.env` や、スクリーンショット画像（`*.
 保存先フォルダ（`screenshots/`）は `.gitignore` で除外しています。
 リポジトリに入っているのは `.env.example`（キーの枠だけの見本）です。
 
-なお Step 3 では撮影した画面を Google の Gemini API に送信します。機密情報が映っている画面では実行しないでください。
+なお Step 3・4 では撮影した画面を Google の Gemini API に送信します。機密情報が映っている画面では実行しないでください。
