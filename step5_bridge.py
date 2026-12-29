@@ -1,10 +1,11 @@
 """Step 5: 橋渡し — GitHub Issue に書いた指示を PC 操作（step6_multi の連続操作）へ渡す。
 
 仕組み:
-  1. 公開リポジトリ enel0109/pc-auto-lab の open な Issue を 65 秒おき（約1分おき）に確認する
+  1. リポジトリ（.env の GITHUB_REPO、未設定時は enel0109/pc-auto-lab）の open な Issue を
+     65 秒おき（約1分おき）に確認する
      （APIトークン不要。.env に GITHUB_TOKEN があれば任意で使う）
   2. 次のすべてを満たす Issue だけを対象にする
-       - 作成者が enel0109 本人（user.login == ALLOWED_OWNER）
+       - 作成者が許可ユーザー（.env の ALLOWED_AUTHOR、未設定時は enel0109。user.login == ALLOWED_OWNER）
        - ラベル pc-task が付いている
        - open である
        - Pull Request ではない
@@ -38,8 +39,13 @@ import step6_multi
 # 暴走防止の保険（Step 1〜4 と同じ）
 pyautogui.FAILSAFE = True
 
-ALLOWED_OWNER = "enel0109"
-REPO = "enel0109/pc-auto-lab"
+# 既定値（enel0109 本人の環境）。.env の GITHUB_REPO / ALLOWED_AUTHOR が未設定でもそのまま動く
+DEFAULT_REPO = "enel0109/pc-auto-lab"
+DEFAULT_ALLOWED_OWNER = "enel0109"
+
+# 現在の設定。main() の先頭で .env / 環境変数の値に切り替えられる（apply_env_config）
+ALLOWED_OWNER = DEFAULT_ALLOWED_OWNER
+REPO = DEFAULT_REPO
 REQUIRED_LABEL = "pc-task"
 # 約1分おき（1時間で約55回）。認証なしの GitHub API 上限（60回/時）に収まる間隔
 POLL_INTERVAL = 65
@@ -53,6 +59,33 @@ USER_AGENT = "pc-auto-lab-step5-bridge"
 
 class FetchError(Exception):
     """GitHub API から Issue を取得できなかった（レート制限・応答異常など）。"""
+
+
+def apply_env_config():
+    """環境変数 GITHUB_REPO / ALLOWED_AUTHOR を設定に反映する。
+
+    未設定（または空）なら enel0109 本人の環境用の既定値を使う（後方互換）。
+    Fork した人は .env に GITHUB_REPO=自分の名前/pc-auto-lab と
+    ALLOWED_AUTHOR=自分のGitHubユーザー名 を書けば、コードを触らずに使える。
+    """
+    global ALLOWED_OWNER, REPO, API_URL
+
+    repo = (os.getenv("GITHUB_REPO") or "").strip() or DEFAULT_REPO
+    allowed = (os.getenv("ALLOWED_AUTHOR") or "").strip() or DEFAULT_ALLOWED_OWNER
+
+    # GITHUB_REPO は owner/repo の形だけ受け付ける（打ち間違いで変な URL を作らない）
+    parts = repo.split("/")
+    if len(parts) != 2 or not parts[0] or not parts[1] or any(c.isspace() for c in repo):
+        print(
+            f"警告: GITHUB_REPO の形式が正しくありません（{repo!r}）。"
+            f"「owner/repo」の形で書いてください。既定値 {DEFAULT_REPO} を使います。"
+        )
+        repo = DEFAULT_REPO
+
+    REPO = repo
+    ALLOWED_OWNER = allowed
+    API_URL = f"https://api.github.com/repos/{REPO}/issues"
+    return REPO, ALLOWED_OWNER
 
 
 def load_seen(path=SEEN_FILE):
@@ -254,6 +287,8 @@ def main():
     # .env を読み込む（.env は .gitignore でGit管理外）
     load_dotenv()
     token = (os.getenv("GITHUB_TOKEN") or "").strip() or None
+    # GITHUB_REPO / ALLOWED_AUTHOR は未設定なら既定値（enel0109/pc-auto-lab・enel0109）のまま
+    apply_env_config()
 
     try:
         step4_agent.get_api_key()
@@ -263,7 +298,10 @@ def main():
 
     print("Step 5 橋渡し: GitHub Issue の指示を確認します")
     print(f"  対象リポジトリ: {REPO}")
-    print(f"  条件: {ALLOWED_OWNER} 本人が作成した open の Issue にラベル「{REQUIRED_LABEL}」")
+    print(f"  許可ユーザー（Issue 作成者）: {ALLOWED_OWNER}")
+    print(f"  条件: {ALLOWED_OWNER} が作成した open の Issue にラベル「{REQUIRED_LABEL}」")
+    if not (os.getenv("GITHUB_REPO") or "").strip() and not (os.getenv("ALLOWED_AUTHOR") or "").strip():
+        print("  （GITHUB_REPO / ALLOWED_AUTHOR は未設定のため既定値を使用中。Fork した場合は .env で設定してください）")
     print(f"  確認間隔: {POLL_INTERVAL} 秒（Ctrl+C で終了）")
     if token:
         print("  GITHUB_TOKEN: あり（認証して取得します）")

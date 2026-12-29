@@ -4,7 +4,7 @@ PythonでPC操作を自動化する練習用リポジトリです。
 
 > **⚠ このリポジトリは公開（Public）です。**
 > 誰でも Issue を作れます。**Issue には個人情報・パスワード・APIキー・秘密情報は絶対に書かないでください。**
-> Step 5 が実行するのは「作成者が enel0109 本人」かつ「ラベル `pc-task`」の open な Issue だけです。
+> Step 5 が実行するのは「作成者が許可ユーザー（`.env` の `ALLOWED_AUTHOR`、未設定時は enel0109 本人）」かつ「ラベル `pc-task`」の open な Issue だけです。
 > 他人の Issue は無視します。実行前には必ず `y/n` の確認が入ります（確認は**開始時の1回だけ**。以降は自動で連続実行し、止めるときは `Ctrl+C` かマウスを左上すみへ）。
 
 ## 普段使うのはこの2つだけ
@@ -98,6 +98,21 @@ git pull
 .venv\Scripts\python.exe step6_multi.py
 ```
 
+## 他の人が使う場合（Fork して `.env` の2行を設定）
+
+このリポジトリを Fork して自分の PC で使う場合も、コードは書き換えずに `.env`（`.env.example` をコピーして作る）の次の2行を自分のものに変えるだけで動きます。
+
+```dotenv
+GITHUB_REPO=あなたのGitHubユーザー名/pc-auto-lab
+ALLOWED_AUTHOR=あなたのGitHubユーザー名
+```
+
+- `GITHUB_REPO` … Step 5 が監視するリポジトリ（`owner/repo` 形式）。未設定なら `enel0109/pc-auto-lab` を使います
+- `ALLOWED_AUTHOR` … PC操作の指示として実行してよい Issue の作成者（GitHub ユーザー名）。未設定なら `enel0109` を使います
+- 自分の Fork の Issue で試すには、そのリポジトリにも `pc-task` ラベルを作っておいてください
+- `.env` は `.gitignore` で除外されているので、書いた内容（APIキーなど）が GitHub に上がることはありません
+- 起動時に「対象リポジトリ」と「許可ユーザー」が表示されるので、設定が合っているか確認できます
+
 ## Step 1 でやること
 
 Step 1〜3 は練習用として `archive/` に保管してあります（実行: `.venv\Scripts\python.exe archive\step1_hand.py`）。
@@ -149,9 +164,9 @@ Step 1 OK!
 
 `step5_bridge.py` は、GitHub Issue に書いた指示を PC 操作（Step 6 の `step6_multi.run_task`：連続操作）へ橋渡しするスクリプトです。
 
-1. 公開リポジトリ `enel0109/pc-auto-lab` の Issue を **65秒おき（約1分おき）** に確認（公開 Issue の読み取りなので API トークンは不要。`Ctrl+C` で終了）。1時間で約55回なので、認証なしの GitHub API 上限（60回/時）を超えずに回せます
+1. リポジトリ（`.env` の `GITHUB_REPO`、未設定時は `enel0109/pc-auto-lab`）の Issue を **65秒おき（約1分おき）** に確認（公開 Issue の読み取りなので API トークンは不要。`Ctrl+C` で終了）。1時間で約55回なので、認証なしの GitHub API 上限（60回/時）を超えずに回せます
 2. 次の条件を **すべて** 満たす Issue だけを対象にする
-   - 作成者が **enel0109 本人**（`user.login == "enel0109"`）。他人が作った Issue は無視する
+   - 作成者が **許可ユーザー**（`.env` の `ALLOWED_AUTHOR`、未設定時は `enel0109`。`user.login` と一致）。他人が作った Issue は無視する
    - ラベル **`pc-task`** が付いている
    - **open** である
    - Pull Request ではない
@@ -167,7 +182,7 @@ GitHub で新しい Issue を作り、タイトルと本文に「PCにやらせ�
 ### 公開リポジトリでのセキュリティ注意（重要）
 
 - **Issue には個人情報・パスワード・APIキー・住所・口座情報などの秘密情報は絶対に書かないでください。** Issue は誰でも読めます。
-- 実行されるのは **enel0109 本人が作成した** かつ **ラベル `pc-task`** の **open な Issue** だけです。他人の Issue や PR は絶対に実行しません。
+- 実行されるのは **許可ユーザー（`.env` の `ALLOWED_AUTHOR`、未設定時は enel0109 本人）が作成した** かつ **ラベル `pc-task`** の **open な Issue** だけです。他人の Issue や PR は絶対に実行しません。
 - 勝手な自動実行はしません。Issue を見つけても **開始時に1回だけ `y/n` 確認** が入り、`y` のあとは最大10手まで自動で連続実行します（途中で止めるときは `Ctrl+C` かマウスを左上すみへ）。
 - `n` を選んだ Issue も処理済みとして記録されます。もう一度試したいときは `.seen_issues.json` からその番号を消すか、新しい Issue を作ってください。
 - `.env` に `GITHUB_TOKEN` を入れておけば任意で認証して取得します（無くても動きます）。レート制限や通信エラーになったときは表示して次の回に待ちます。
